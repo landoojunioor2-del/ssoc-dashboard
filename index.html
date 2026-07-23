@@ -1,0 +1,885 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SSOC – South Star Operations Center</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/papaparse@5.4.1/papaparse.min.js"></script>
+<style>
+* { margin:0; padding:0; box-sizing:border-box; }
+body {
+  font-family: 'Segoe UI', sans-serif;
+  background: #080d1a;
+  color: #e0e6f0;
+  display: flex;
+  min-height: 100vh;
+}
+
+/* ── SIDEBAR ── */
+.sidebar {
+  width: 210px;
+  background: #0a0f20;
+  border-right: 1px solid #1a2540;
+  display: flex;
+  flex-direction: column;
+  position: fixed;
+  height: 100vh;
+  z-index: 200;
+}
+.logo-area {
+  padding: 14px 12px;
+  border-bottom: 1px solid #1a2540;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 72px;
+}
+.ss-logo { width: 170px; height: auto; }
+nav { flex:1; padding:8px 0; overflow-y:auto; }
+nav a {
+  display:flex; align-items:center; gap:9px;
+  padding:9px 14px; color:#6a7a9a;
+  text-decoration:none; font-size:12.5px;
+  border-left:3px solid transparent;
+  transition:all .18s; cursor:pointer;
+}
+nav a:hover { color:#c0d0e8; background:#111b35; border-left-color:#2255aa; }
+nav a.active { color:#fff; background:#0e1a38; border-left-color:#1a7fd4; font-weight:600; }
+nav .ni { font-size:14px; width:18px; text-align:center; }
+.sidebar-bottom { padding:12px 14px; border-top:1px solid #1a2540; }
+.user-row { display:flex; align-items:center; gap:9px; margin-bottom:10px; }
+.avatar {
+  width:34px; height:34px;
+  background:linear-gradient(135deg,#1a5fd4,#0d3a8a);
+  border-radius:50%; display:flex; align-items:center;
+  justify-content:center; font-weight:700; font-size:12px; color:#fff;
+}
+.uname { font-size:12px; font-weight:600; color:#d0dff0; }
+.urole { font-size:10px; color:#5a6a8a; }
+.ver { font-size:10px; color:#3a4a6a; display:flex; align-items:center; gap:5px; }
+.dot-green { width:7px; height:7px; background:#22c55e; border-radius:50%; animation:blink 2s infinite; }
+@keyframes blink { 0%,100%{opacity:1}50%{opacity:.3} }
+
+/* ── MAIN ── */
+.main { margin-left:210px; flex:1; display:flex; flex-direction:column; }
+
+/* ── TOPBAR ── */
+.topbar {
+  background:#0a0f20; border-bottom:1px solid #1a2540;
+  padding:0 20px; height:62px;
+  display:flex; align-items:center; justify-content:space-between;
+  position:sticky; top:0; z-index:100;
+}
+.tb-title { font-size:17px; font-weight:700; color:#fff; }
+.tb-sub { font-size:10.5px; color:#5a6a8a; margin-top:1px; }
+.tb-right { display:flex; align-items:center; gap:8px; }
+.tb-badge {
+  background:#0e1528; border:1px solid #1a2540;
+  border-radius:7px; padding:5px 11px;
+  font-size:11.5px; color:#9aaac0;
+  display:flex; align-items:center; gap:5px;
+}
+.tb-online {
+  background:#061a0e; border:1px solid #0d3a1a;
+  border-radius:7px; padding:5px 11px;
+  font-size:11px; color:#22c55e;
+  display:flex; align-items:center; gap:5px;
+}
+.refresh-btn {
+  background:#0e1a38; border:1px solid #1a3060;
+  border-radius:7px; padding:5px 14px;
+  font-size:11px; color:#3b82f6; cursor:pointer;
+  transition:all .2s;
+}
+.refresh-btn:hover { background:#1a2a50; color:#60a5fa; }
+
+/* ── LOADING ── */
+.loading-overlay {
+  position:fixed; inset:0;
+  background:#080d1aee;
+  display:flex; flex-direction:column;
+  align-items:center; justify-content:center;
+  z-index:9999; gap:16px;
+}
+.loading-overlay.hidden { display:none; }
+.spinner {
+  width:48px; height:48px;
+  border:3px solid #1a2540;
+  border-top-color:#3b82f6;
+  border-radius:50%;
+  animation:spin .8s linear infinite;
+}
+@keyframes spin { to{transform:rotate(360deg)} }
+.loading-txt { font-size:14px; color:#5a6a8a; }
+
+/* ── CONTENT ── */
+.content { padding:16px 20px; flex:1; }
+
+/* ── STATUS BANNER ── */
+.banner {
+  background:linear-gradient(135deg,#061a0e,#040e08);
+  border:1px solid #0d3a1a; border-radius:11px;
+  padding:14px 20px;
+  display:flex; align-items:center; justify-content:space-between;
+  margin-bottom:16px;
+}
+.ban-left { display:flex; align-items:center; gap:12px; }
+.ban-icon { width:42px; height:42px; background:#0d3a1a; border-radius:50%; display:flex; align-items:center; justify-content:center; font-size:20px; }
+.ban-title { font-size:15px; font-weight:700; color:#22c55e; letter-spacing:.8px; }
+.ban-sub { font-size:11px; color:#5a9a6a; margin-top:2px; }
+.igp-wrap { display:flex; align-items:center; gap:24px; }
+.igp-lbl { font-size:10px; color:#5a6a8a; text-transform:uppercase; letter-spacing:.8px; margin-bottom:3px; }
+.igp-val { font-size:46px; font-weight:900; color:#22c55e; line-height:1; }
+.igp-max { font-size:17px; color:#2a4a2a; }
+.igp-trend { text-align:right; }
+.igp-tlbl { font-size:10px; color:#5a6a8a; }
+.igp-tval { font-size:15px; font-weight:700; color:#22c55e; margin-top:2px; }
+
+/* ── DATA SOURCE INDICATOR ── */
+.data-source {
+  background:#0a0f20; border:1px solid #1a2540;
+  border-radius:8px; padding:8px 14px;
+  display:flex; align-items:center; gap:10px;
+  margin-bottom:14px; font-size:11px;
+}
+.ds-dot { width:8px; height:8px; border-radius:50%; flex-shrink:0; }
+.ds-live { background:#22c55e; animation:blink 2s infinite; }
+.ds-label { color:#5a6a8a; }
+.ds-value { color:#8a9aba; font-weight:600; }
+.ds-time { color:#3a4a6a; margin-left:auto; }
+
+/* ── KPI GRID ── */
+.kpi-grid {
+  display:grid;
+  grid-template-columns:repeat(6,1fr);
+  gap:10px; margin-bottom:14px;
+}
+.kpi {
+  background:#0a0f20; border:1px solid #1a2540;
+  border-radius:10px; padding:12px 12px 10px;
+  position:relative; overflow:hidden;
+}
+.kpi::after {
+  content:''; position:absolute;
+  top:0; left:0; right:0; height:2px;
+  border-radius:10px 10px 0 0;
+}
+.kpi.g::after{background:#22c55e}
+.kpi.o::after{background:#f59e0b}
+.kpi.r::after{background:#ef4444}
+.kpi.b::after{background:#3b82f6}
+.kpi-hd { display:flex; align-items:center; gap:6px; margin-bottom:6px; }
+.kpi-ic { font-size:14px; }
+.kpi-ttl { font-size:9px; text-transform:uppercase; letter-spacing:.9px; color:#5a6a8a; font-weight:600; }
+.kpi-val { font-size:22px; font-weight:800; color:#fff; line-height:1.1; }
+.kpi-val .u { font-size:11px; color:#5a6a8a; font-weight:400; }
+.kpi-meta { font-size:9.5px; color:#5a6a8a; margin:3px 0 5px; }
+.badge {
+  display:inline-flex; align-items:center; gap:3px;
+  padding:2px 7px; border-radius:4px;
+  font-size:8.5px; font-weight:700; letter-spacing:.4px; margin-bottom:6px;
+}
+.bg{background:#061a0e;color:#22c55e;border:1px solid #0d3a1a}
+.bo{background:#1a0e00;color:#f59e0b;border:1px solid #3a2200}
+.br{background:#1a0500;color:#ef4444;border:1px solid #3a0a00}
+.kpi-spark { height:28px; margin-top:2px; }
+.kpi-delta { font-size:9.5px; margin-top:3px; }
+.up{color:#22c55e}.dn{color:#ef4444}.neu{color:#f59e0b}
+
+/* ── CHARTS ── */
+.charts-r1, .charts-r2 {
+  display:grid;
+  grid-template-columns:1fr 1fr 340px;
+  gap:12px; margin-bottom:12px;
+}
+.cc {
+  background:#0a0f20; border:1px solid #1a2540;
+  border-radius:10px; padding:14px;
+}
+.cc-title {
+  font-size:10.5px; font-weight:700; color:#8a9aba;
+  text-transform:uppercase; letter-spacing:.8px; margin-bottom:12px;
+}
+.cc-title span { color:#4a5a7a; font-weight:400; text-transform:none; letter-spacing:0; }
+
+/* Donut */
+.donut-wrap { position:relative; display:flex; justify-content:center; }
+.donut-center {
+  position:absolute; top:50%; left:50%;
+  transform:translate(-50%,-50%); text-align:center; pointer-events:none;
+}
+.dc-lbl { font-size:9px; color:#5a6a8a; line-height:1.3; }
+.dc-val { font-size:17px; font-weight:800; color:#fff; }
+.legend { margin-top:10px; }
+.li {
+  display:flex; align-items:center; justify-content:space-between;
+  font-size:10.5px; padding:3px 0; border-bottom:1px solid #0e1528;
+}
+.li:last-child{border:none}
+.li-l { display:flex; align-items:center; gap:7px; color:#8a9aba; }
+.ld { width:9px; height:9px; border-radius:50%; flex-shrink:0; }
+.li-v { color:#fff; font-weight:600; font-size:11px; }
+
+/* ── BOTTOM ── */
+.bottom-row { display:grid; grid-template-columns:repeat(5,1fr); gap:10px; }
+.bc {
+  background:#0a0f20; border:1px solid #1a2540;
+  border-radius:10px; padding:12px 14px;
+  display:flex; align-items:center; gap:10px;
+}
+.bc-ic { font-size:22px; opacity:.85; }
+.bc-lbl { font-size:9px; color:#4a5a7a; text-transform:uppercase; letter-spacing:.5px; }
+.bc-val { font-size:19px; font-weight:800; color:#fff; margin:1px 0; }
+.bc-val.red{color:#ef4444}
+.bc-sub { font-size:9px; color:#2a3a5a; }
+
+::-webkit-scrollbar{width:4px}
+::-webkit-scrollbar-track{background:#080d1a}
+::-webkit-scrollbar-thumb{background:#1a2540;border-radius:4px}
+
+@media(max-width:1400px){
+  .kpi-grid{grid-template-columns:repeat(3,1fr)}
+  .charts-r1,.charts-r2{grid-template-columns:1fr 1fr}
+  .bottom-row{grid-template-columns:repeat(3,1fr)}
+}
+@media(max-width:900px){
+  .sidebar{width:56px}
+  .logo-area{padding:8px}
+  .ss-logo{width:38px}
+  nav a span:not(.ni){display:none}
+  .main{margin-left:56px}
+}
+</style>
+</head>
+<body>
+
+<!-- LOADING -->
+<div class="loading-overlay" id="loadingOverlay">
+  <div class="spinner"></div>
+  <div class="loading-txt">Carregando dados da planilha...</div>
+</div>
+
+<!-- SIDEBAR -->
+<aside class="sidebar">
+  <div class="logo-area">
+    <svg class="ss-logo" viewBox="0 0 420 110" xmlns="http://www.w3.org/2000/svg">
+      <defs>
+        <linearGradient id="g1" x1="0%" y1="0%" x2="0%" y2="100%">
+          <stop offset="0%" style="stop-color:#4488ff"/>
+          <stop offset="100%" style="stop-color:#0a1560"/>
+        </linearGradient>
+        <linearGradient id="g2" x1="0%" y1="0%" x2="0%" y2="100%">
+          <stop offset="0%" style="stop-color:#3366dd"/>
+          <stop offset="100%" style="stop-color:#060e40"/>
+        </linearGradient>
+      </defs>
+      <text x="0" y="62" font-family="Arial Black,sans-serif" font-weight="900"
+            font-size="58" fill="url(#g1)" letter-spacing="-1">south star</text>
+      <text x="4" y="88" font-family="Arial,sans-serif" font-weight="700"
+            font-size="17" fill="#0d1a6a" letter-spacing="2">BATTERY METALS CORP</text>
+      <g transform="translate(370,56) scale(0.85)">
+        <line x1="0" y1="-28" x2="0" y2="28" stroke="url(#g2)" stroke-width="2.5"/>
+        <line x1="-28" y1="0" x2="28" y2="0" stroke="url(#g2)" stroke-width="2.5"/>
+        <line x1="-18" y1="-18" x2="18" y2="18" stroke="url(#g2)" stroke-width="1.5"/>
+        <line x1="18" y1="-18" x2="-18" y2="18" stroke="url(#g2)" stroke-width="1.5"/>
+        <circle cx="0" cy="0" r="3.5" fill="#2255cc"/>
+      </g>
+    </svg>
+  </div>
+  <nav>
+    <a class="active" href="#"><span class="ni">⊞</span><span>Dashboard</span></a>
+    <a href="#"><span class="ni">🏭</span><span>Produção</span></a>
+    <a href="#"><span class="ni">♻</span><span>Recuperação</span></a>
+    <a href="#"><span class="ni">◈</span><span>Carbono</span></a>
+    <a href="#"><span class="ni">💧</span><span>Umidade</span></a>
+    <a href="#"><span class="ni">⚙</span><span>Disponibilidade</span></a>
+    <a href="#"><span class="ni">⏸</span><span>Paradas</span></a>
+    <a href="#"><span class="ni">📦</span><span>Estoque</span></a>
+    <a href="#"><span class="ni">✔</span><span>Qualidade</span></a>
+    <a href="#"><span class="ni">📈</span><span>Tendências</span></a>
+    <a href="#"><span class="ni">📋</span><span>Relatórios</span></a>
+    <a href="#"><span class="ni">⚙</span><span>Configurações</span></a>
+  </nav>
+  <div class="sidebar-bottom">
+    <div class="user-row">
+      <div class="avatar">OP</div>
+      <div><div class="uname">Orlando P.</div><div class="urole">Gerente de Operações</div></div>
+    </div>
+    <div class="ver"><span class="dot-green"></span><span>SSOC v0.2 – Live Data</span></div>
+  </div>
+</aside>
+
+<!-- MAIN -->
+<div class="main">
+  <header class="topbar">
+    <div>
+      <div class="tb-title">SSOC – South Star Operations Center</div>
+      <div class="tb-sub">Dados ao vivo da planilha de produção</div>
+    </div>
+    <div class="tb-right">
+      <div class="tb-badge">📅 <span id="cDate"></span></div>
+      <div class="tb-badge">🕐 <span id="cTime"></span></div>
+      <button class="refresh-btn" onclick="loadData()">⟳ Atualizar</button>
+      <div class="tb-online">
+        <span class="dot-green"></span>
+        <div><div>Live</div><div style="font-size:9px;color:#16a34a">Google Sheets</div></div>
+      </div>
+    </div>
+  </header>
+
+  <div class="content">
+
+    <!-- DATA SOURCE BAR -->
+    <div class="data-source">
+      <span class="ds-dot ds-live"></span>
+      <span class="ds-label">Fonte de dados:</span>
+      <span class="ds-value">Google Sheets – Médias Diárias</span>
+      <span class="ds-label" style="margin-left:16px">Última linha carregada:</span>
+      <span class="ds-value" id="lastDate">—</span>
+      <span class="ds-label" style="margin-left:16px">Registros:</span>
+      <span class="ds-value" id="rowCount">—</span>
+      <span class="ds-time" id="lastUpdate">—</span>
+    </div>
+
+    <!-- BANNER -->
+    <div class="banner">
+      <div class="ban-left">
+        <div class="ban-icon">🛡</div>
+        <div>
+          <div class="ban-title" id="banStatus">CARREGANDO...</div>
+          <div class="ban-sub" id="banSub">Buscando dados da planilha</div>
+        </div>
+      </div>
+      <div class="igp-wrap">
+        <div>
+          <div class="igp-lbl">Carbono Flake (último registro)</div>
+          <div>
+            <span class="igp-val" id="igpVal">—</span>
+            <span class="igp-max">%</span>
+          </div>
+        </div>
+        <canvas id="igpSpark" width="130" height="50"></canvas>
+        <div class="igp-trend">
+          <div class="igp-tlbl">Tendência (7 dias)</div>
+          <div class="igp-tval" id="igpTrend">—</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- KPIs -->
+    <div class="kpi-grid">
+      <div class="kpi g" id="kpiFlake">
+        <div class="kpi-hd"><span class="kpi-ic">💎</span><span class="kpi-ttl">Carbono Flake</span></div>
+        <div class="kpi-val"><span id="vFlake">—</span><span class="u"> %</span></div>
+        <div class="kpi-meta">Meta: ≥ 95%</div>
+        <div class="badge bo" id="bFlake">CARREGANDO</div>
+        <canvas class="kpi-spark" id="sk1"></canvas>
+        <div class="kpi-delta" id="dFlake">—</div>
+      </div>
+      <div class="kpi g" id="kpiFino">
+        <div class="kpi-hd"><span class="kpi-ic">◈</span><span class="kpi-ttl">Carbono Fino</span></div>
+        <div class="kpi-val"><span id="vFino">—</span><span class="u"> %</span></div>
+        <div class="kpi-meta">Meta: ≥ 95%</div>
+        <div class="badge bo" id="bFino">CARREGANDO</div>
+        <canvas class="kpi-spark" id="sk2"></canvas>
+        <div class="kpi-delta" id="dFino">—</div>
+      </div>
+      <div class="kpi g" id="kpiRec1">
+        <div class="kpi-hd"><span class="kpi-ic">♻</span><span class="kpi-ttl">Rec. Metalúrgica (1)</span></div>
+        <div class="kpi-val"><span id="vRec1">—</span><span class="u"> %</span></div>
+        <div class="kpi-meta">Meta: ≥ 90%</div>
+        <div class="badge bo" id="bRec1">CARREGANDO</div>
+        <canvas class="kpi-spark" id="sk3"></canvas>
+        <div class="kpi-delta" id="dRec1">—</div>
+      </div>
+      <div class="kpi g" id="kpiRec2">
+        <div class="kpi-hd"><span class="kpi-ic">♻</span><span class="kpi-ttl">Rec. Metalúrgica (2)</span></div>
+        <div class="kpi-val"><span id="vRec2">—</span><span class="u"> %</span></div>
+        <div class="kpi-meta">Meta: ≥ 90%</div>
+        <div class="badge bo" id="bRec2">CARREGANDO</div>
+        <canvas class="kpi-spark" id="sk4"></canvas>
+        <div class="kpi-delta" id="dRec2">—</div>
+      </div>
+      <div class="kpi b" id="kpiRomCarb">
+        <div class="kpi-hd"><span class="kpi-ic">🪨</span><span class="kpi-ttl">ROM Carbono</span></div>
+        <div class="kpi-val"><span id="vRomCarb">—</span><span class="u"> %</span></div>
+        <div class="kpi-meta">Meta: ≥ 3%</div>
+        <div class="badge bg" id="bRomCarb">CARREGANDO</div>
+        <canvas class="kpi-spark" id="sk5"></canvas>
+        <div class="kpi-delta" id="dRomCarb">—</div>
+      </div>
+      <div class="kpi g" id="kpiRejeito">
+        <div class="kpi-hd"><span class="kpi-ic">🗑</span><span class="kpi-ttl">Rejeito Carbono</span></div>
+        <div class="kpi-val"><span id="vRejeito">—</span><span class="u"> %</span></div>
+        <div class="kpi-meta">Meta: ≤ 5%</div>
+        <div class="badge bo" id="bRejeito">CARREGANDO</div>
+        <canvas class="kpi-spark" id="sk6"></canvas>
+        <div class="kpi-delta" id="dRejeito">—</div>
+      </div>
+    </div>
+
+    <!-- CHARTS ROW 1 -->
+    <div class="charts-r1">
+      <div class="cc">
+        <div class="cc-title">CARBONO FLAKE <span>– Últimos 30 registros (%)</span></div>
+        <canvas id="cFlake" height="190"></canvas>
+      </div>
+      <div class="cc">
+        <div class="cc-title">CARBONO FINO <span>– Últimos 30 registros (%)</span></div>
+        <canvas id="cFino" height="190"></canvas>
+      </div>
+      <div class="cc">
+        <div class="cc-title">DISTRIBUIÇÃO <span>– Último registro</span></div>
+        <div class="donut-wrap">
+          <canvas id="cComp" width="170" height="170"></canvas>
+          <div class="donut-center">
+            <div class="dc-lbl">Carbono<br>Flake</div>
+            <div class="dc-val" id="donutVal">—</div>
+          </div>
+        </div>
+        <div class="legend">
+          <div class="li">
+            <span class="li-l"><span class="ld" style="background:#3b82f6"></span>Flake (%C)</span>
+            <span class="li-v" id="legFlake">—</span>
+          </div>
+          <div class="li">
+            <span class="li-l"><span class="ld" style="background:#22c55e"></span>Fino (%C)</span>
+            <span class="li-v" id="legFino">—</span>
+          </div>
+          <div class="li">
+            <span class="li-l"><span class="ld" style="background:#f59e0b"></span>Rejeito (%C)</span>
+            <span class="li-v" id="legRejeito">—</span>
+          </div>
+          <div class="li">
+            <span class="li-l"><span class="ld" style="background:#ef4444"></span>ROM (%C)</span>
+            <span class="li-v" id="legRom">—</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- CHARTS ROW 2 -->
+    <div class="charts-r2">
+      <div class="cc">
+        <div class="cc-title">REC. METALÚRGICA (1) <span>– Últimos 30 registros (%)</span></div>
+        <canvas id="cRec1" height="190"></canvas>
+      </div>
+      <div class="cc">
+        <div class="cc-title">ROM CARBONO IN <span>– Últimos 30 registros (%)</span></div>
+        <canvas id="cRom" height="190"></canvas>
+      </div>
+      <div class="cc">
+        <div class="cc-title">EVOLUÇÃO MENSAL <span>– Carbono Flake vs Meta</span></div>
+        <canvas id="cMensal" height="220"></canvas>
+      </div>
+    </div>
+
+    <!-- BOTTOM -->
+    <div class="bottom-row">
+      <div class="bc">
+        <span class="bc-ic">📅</span>
+        <div>
+          <div class="bc-lbl">Último Registro</div>
+          <div class="bc-val" id="bLastDate">—</div>
+          <div class="bc-sub">Data da planilha</div>
+        </div>
+      </div>
+      <div class="bc">
+        <span class="bc-ic">📊</span>
+        <div>
+          <div class="bc-lbl">Total de Registros</div>
+          <div class="bc-val" id="bTotal">—</div>
+          <div class="bc-sub">Linhas com dados</div>
+        </div>
+      </div>
+      <div class="bc">
+        <span class="bc-ic">💎</span>
+        <div>
+          <div class="bc-lbl">Média Flake (30d)</div>
+          <div class="bc-val" id="bAvgFlake">—</div>
+          <div class="bc-sub">% Carbono</div>
+        </div>
+      </div>
+      <div class="bc">
+        <span class="bc-ic">◈</span>
+        <div>
+          <div class="bc-lbl">Média Fino (30d)</div>
+          <div class="bc-val" id="bAvgFino">—</div>
+          <div class="bc-sub">% Carbono</div>
+        </div>
+      </div>
+      <div class="bc">
+        <span class="bc-ic">♻</span>
+        <div>
+          <div class="bc-lbl">Média Rec. (30d)</div>
+          <div class="bc-val" id="bAvgRec">—</div>
+          <div class="bc-sub">% Metalúrgica</div>
+        </div>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<script>
+// ══════════════════════════════════════════════
+//  ⚠️  SUBSTITUA PELA SUA URL DO GOOGLE SHEETS
+// ══════════════════════════════════════════════
+const SHEET_CSV_URL =
+  'https://docs.google.com/spreadsheets/d/SEU_ID_AQUI/gviz/tq?tqx=out:csv&sheet=M%C3%A9dias%20Di%C3%A1rias';
+// ══════════════════════════════════════════════
+
+// Índices das colunas (baseado no seu CSV):
+// 0=Mês, 1=DATA, 2=ROM CARB IN, 3=META ROM,
+// 4=ROM UMID IN, 5=FLAKE CARB OUT, 6=META PRODUTO,
+// 7=FINO CARB OUT, 8=REJEITO CARB OUT,
+// 9=REJEITO UMID OUT, 10=REC MET(1), 11=REC MET(2)
+const COL = {
+  DATA:1, ROM_CARB:2, FLAKE:5, META_PROD:6,
+  FINO:7, REJ_CARB:8, REC1:10, REC2:11
+};
+
+// Charts refs
+let chartFlake, chartFino, chartRec1, chartRom, chartMensal, chartComp, igpChart;
+const sparkCharts = {};
+
+// Excel serial date → JS Date
+function excelDateToJS(serial) {
+  if (!serial || isNaN(serial)) return null;
+  const d = new Date((serial - 25569) * 86400 * 1000);
+  return d;
+}
+function fmtDate(serial) {
+  const d = excelDateToJS(serial);
+  if (!d) return '—';
+  return d.toLocaleDateString('pt-BR',{day:'2-digit',month:'2-digit',year:'2-digit'});
+}
+function fmtNum(v, dec=2) {
+  if (v === null || v === undefined || v === '' || isNaN(v)) return '—';
+  return Number(v).toFixed(dec);
+}
+
+// Clock
+function tick(){
+  const n = new Date();
+  document.getElementById('cTime').textContent =
+    n.getHours().toString().padStart(2,'0')+':'+
+    n.getMinutes().toString().padStart(2,'0')+':'+
+    n.getSeconds().toString().padStart(2,'0');
+  document.getElementById('cDate').textContent =
+    n.getDate().toString().padStart(2,'0')+'/'+(n.getMonth()+1).toString().padStart(2,'0')+'/'+n.getFullYear();
+}
+tick(); setInterval(tick, 1000);
+
+// Auto-refresh every 5 minutes
+setInterval(loadData, 5 * 60 * 1000);
+
+// Badge helper
+function mkBadge(val, meta, metaDir='>=') {
+  if (!val || isNaN(val)) return {cls:'bo',txt:'SEM DADOS'};
+  const v = parseFloat(val), m = parseFloat(meta);
+  const ok = metaDir === '>=' ? v >= m : v <= m;
+  return ok
+    ? {cls:'bg', txt:'✔ OK'}
+    : {cls:'bo', txt:'⚠ BELOW META'};
+}
+
+// Delta helper
+function mkDelta(arr) {
+  const n = arr.length;
+  if (n < 2) return {txt:'—', cls:'neu'};
+  const last = parseFloat(arr[n-1]);
+  const prev = parseFloat(arr[n-2]);
+  if (isNaN(last)||isNaN(prev)) return {txt:'—', cls:'neu'};
+  const diff = last - prev;
+  return diff > 0
+    ? {txt:`↑ +${diff.toFixed(2)} (vs anterior)`, cls:'up'}
+    : diff < 0
+    ? {txt:`↓ ${diff.toFixed(2)} (vs anterior)`, cls:'dn'}
+    : {txt:'→ Sem variação', cls:'neu'};
+}
+
+// Build or update chart
+function upsertChart(ref, id, type, labels, datasets, opts={}) {
+  if (ref) ref.destroy();
+  const ctx = document.getElementById(id).getContext('2d');
+  return new Chart(ctx, { type, data:{ labels, datasets }, options:opts });
+}
+
+const BASE = {
+  responsive:true, maintainAspectRatio:true,
+  plugins:{
+    legend:{display:false},
+    tooltip:{backgroundColor:'#111d38',titleColor:'#fff',bodyColor:'#8a9aba',borderColor:'#1a2a4a',borderWidth:1,padding:10}
+  },
+  scales:{
+    x:{grid:{color:'#0e1a30'},ticks:{color:'#3a4a6a',font:{size:9},maxTicksLimit:8}},
+    y:{grid:{color:'#0e1a30'},ticks:{color:'#3a4a6a',font:{size:10}}}
+  }
+};
+
+function buildSpark(id, data, color) {
+  if (sparkCharts[id]) sparkCharts[id].destroy();
+  const ctx = document.getElementById(id).getContext('2d');
+  sparkCharts[id] = new Chart(ctx, {
+    type:'line',
+    data:{labels:data.map((_,i)=>i),datasets:[{
+      data, borderColor:color, borderWidth:1.5,
+      pointRadius:0, tension:.4, fill:true,
+      backgroundColor:color+'30'
+    }]},
+    options:{responsive:true,maintainAspectRatio:false,
+      plugins:{legend:{display:false},tooltip:{enabled:false}},
+      scales:{x:{display:false},y:{display:false}}}
+  });
+}
+
+// ══ MAIN LOAD FUNCTION ══
+function loadData() {
+  document.getElementById('loadingOverlay').classList.remove('hidden');
+
+  Papa.parse(SHEET_CSV_URL, {
+    download: true,
+    header: false,
+    skipEmptyLines: true,
+    complete: function(results) {
+      document.getElementById('loadingOverlay').classList.add('hidden');
+      processData(results.data);
+    },
+    error: function(err) {
+      document.getElementById('loadingOverlay').classList.add('hidden');
+      document.getElementById('banStatus').textContent = '⚠ ERRO AO CARREGAR';
+      document.getElementById('banSub').textContent = 'Verifique a URL do Google Sheets e as permissões.';
+      console.error('Erro CSV:', err);
+    }
+  });
+}
+
+function processData(raw) {
+  // Pula cabeçalho (linha 0)
+  const rows = raw.slice(1).filter(r => {
+    const d = parseFloat(r[COL.DATA]);
+    return d > 40000; // datas válidas (serial Excel > 2009)
+  });
+
+  if (!rows.length) {
+    document.getElementById('banStatus').textContent = '⚠ SEM DADOS VÁLIDOS';
+    return;
+  }
+
+  // Extrai arrays
+  const dates   = rows.map(r => fmtDate(r[COL.DATA]));
+  const flake   = rows.map(r => parseFloat(r[COL.FLAKE])  || null);
+  const fino    = rows.map(r => parseFloat(r[COL.FINO])   || null);
+  const rec1    = rows.map(r => parseFloat(r[COL.REC1])   || null);
+  const romCarb = rows.map(r => parseFloat(r[COL.ROM_CARB])|| null);
+  const rejeito = rows.map(r => parseFloat(r[COL.REJ_CARB])|| null);
+  const rec2    = rows.map(r => parseFloat(r[COL.REC2])   || null);
+
+  // Últimos 30
+  const last30 = n => n.slice(-30);
+  const l30d   = last30(dates);
+  const l30f   = last30(flake);
+  const l30fn  = last30(fino);
+  const l30r1  = last30(rec1);
+  const l30rc  = last30(romCarb);
+
+  // Último valor válido
+  const lastValid = arr => [...arr].reverse().find(v => v !== null && !isNaN(v));
+  const lFlake   = lastValid(flake);
+  const lFino    = lastValid(fino);
+  const lRec1    = lastValid(rec1);
+  const lRec2    = lastValid(rec2);
+  const lRomCarb = lastValid(romCarb);
+  const lRejeito = lastValid(rejeito);
+
+  // Média
+  const avg = arr => {
+    const v = arr.filter(x=>x!==null&&!isNaN(x));
+    return v.length ? (v.reduce((a,b)=>a+b,0)/v.length) : null;
+  };
+
+  // ── Update KPIs ──
+  const set = (id, val, dec=2) =>
+    document.getElementById(id).textContent = val!==null&&!isNaN(val) ? fmtNum(val,dec) : '—';
+
+  set('vFlake',   lFlake);   set('vFino', lFino);
+  set('vRec1',    lRec1);    set('vRec2', lRec2);
+  set('vRomCarb', lRomCarb); set('vRejeito', lRejeito);
+
+  // Badges
+  const setBadge = (id, {cls,txt}) => {
+    const el = document.getElementById(id);
+    el.className = `badge ${cls}`; el.textContent = txt;
+  };
+  setBadge('bFlake',   mkBadge(lFlake,95));
+  setBadge('bFino',    mkBadge(lFino,95));
+  setBadge('bRec1',    mkBadge(lRec1,90));
+  setBadge('bRec2',    mkBadge(lRec2,90));
+  setBadge('bRomCarb', mkBadge(lRomCarb,3));
+  setBadge('bRejeito', mkBadge(lRejeito,5,'<='));
+
+  // Deltas
+  const setDelta = (id, arr) => {
+    const {txt,cls} = mkDelta(arr.filter(v=>v!==null));
+    const el = document.getElementById(id);
+    el.textContent = txt; el.className = `kpi-delta ${cls}`;
+  };
+  setDelta('dFlake',   flake);
+  setDelta('dFino',    fino);
+  setDelta('dRec1',    rec1);
+  setDelta('dRec2',    rec2);
+  setDelta('dRomCarb', romCarb);
+  setDelta('dRejeito', rejeito);
+
+  // ── IGP / Banner ──
+  const igpScore = lFlake ? Math.min(100, (lFlake/95)*87).toFixed(1) : '—';
+  document.getElementById('igpVal').textContent = lFlake ? fmtNum(lFlake) : '—';
+
+  const trend7 = () => {
+    const v = flake.filter(x=>x!==null).slice(-7);
+    if (v.length < 2) return '—';
+    const d = v[v.length-1]-v[0];
+    return (d>=0?'↑ +':'↓ ')+d.toFixed(2)+' p.p.';
+  };
+  document.getElementById('igpTrend').textContent = trend7();
+
+  const allOk = [lFlake,lFino,lRec1].every(v=>v&&v>=90);
+  document.getElementById('banStatus').textContent = allOk ? 'OPERAÇÃO ESTÁVEL' : 'ATENÇÃO — INDICADORES ABAIXO DA META';
+  document.getElementById('banSub').textContent =
+    `Último dado: ${dates[dates.length-1]} · ${rows.length} registros carregados`;
+
+  // ── Data source bar ──
+  document.getElementById('lastDate').textContent   = dates[dates.length-1];
+  document.getElementById('rowCount').textContent   = rows.length + ' registros';
+  document.getElementById('lastUpdate').textContent = '⟳ Atualizado às '+new Date().toLocaleTimeString('pt-BR');
+
+  // ── Bottom cards ──
+  document.getElementById('bLastDate').textContent = dates[dates.length-1];
+  document.getElementById('bTotal').textContent    = rows.length;
+  document.getElementById('bAvgFlake').textContent = fmtNum(avg(last30(flake)))+'%';
+  document.getElementById('bAvgFino').textContent  = fmtNum(avg(last30(fino)))+'%';
+  document.getElementById('bAvgRec').textContent   = fmtNum(avg(last30(rec1)))+'%';
+
+  // ── Donut ──
+  document.getElementById('donutVal').textContent = lFlake ? fmtNum(lFlake)+'%' : '—';
+  document.getElementById('legFlake').textContent   = lFlake   ? fmtNum(lFlake)+'%'   : '—';
+  document.getElementById('legFino').textContent    = lFino    ? fmtNum(lFino)+'%'    : '—';
+  document.getElementById('legRejeito').textContent = lRejeito ? fmtNum(lRejeito)+'%' : '—';
+  document.getElementById('legRom').textContent     = lRomCarb ? fmtNum(lRomCarb)+'%' : '—';
+
+  if (chartComp) chartComp.destroy();
+  chartComp = new Chart(document.getElementById('cComp'), {
+    type:'doughnut',
+    data:{
+      labels:['Flake %C','Fino %C','Rejeito %C','ROM %C'],
+      datasets:[{
+        data:[lFlake||0, lFino||0, lRejeito||0, lRomCarb||0],
+        backgroundColor:['#3b82f6','#22c55e','#f59e0b','#ef4444'],
+        borderWidth:0, hoverOffset:6
+      }]
+    },
+    options:{responsive:false,cutout:'74%',
+      plugins:{legend:{display:false},
+        tooltip:{backgroundColor:'#111d38',titleColor:'#fff',bodyColor:'#8a9aba',borderColor:'#1a2a4a',borderWidth:1}}}
+  });
+
+  // ── Sparklines ──
+  const sparkData = arr => arr.filter(v=>v!==null).slice(-10);
+  buildSpark('sk1', sparkData(flake),   '#3b82f6');
+  buildSpark('sk2', sparkData(fino),    '#22c55e');
+  buildSpark('sk3', sparkData(rec1),    '#22c55e');
+  buildSpark('sk4', sparkData(rec2),    '#a78bfa');
+  buildSpark('sk5', sparkData(romCarb), '#3b82f6');
+  buildSpark('sk6', sparkData(rejeito), '#f59e0b');
+
+  // IGP spark
+  if (igpChart) igpChart.destroy();
+  igpChart = new Chart(document.getElementById('igpSpark'), {
+    type:'line',
+    data:{labels:last30(dates).map((_,i)=>i),
+      datasets:[{data:l30f.map(v=>v?Math.min(100,(v/95)*87):null),
+        borderColor:'#22c55e',borderWidth:2,pointRadius:0,tension:.4,fill:true,
+        backgroundColor:'rgba(34,197,94,.2)'}]},
+    options:{responsive:false,
+      plugins:{legend:{display:false},tooltip:{enabled:false}},
+      scales:{x:{display:false},y:{display:false}}}
+  });
+
+  // ── Chart: Carbono Flake ──
+  const mkLine = (data, color, label, meta=null) => {
+    const ds = [{
+      label, data, borderColor:color,
+      backgroundColor:color+'18',
+      borderWidth:2, pointRadius:2,
+      pointBackgroundColor:color, tension:.4, fill:true
+    }];
+    if (meta!==null) ds.push({
+      label:'Meta',
+      data:data.map(()=>meta),
+      borderColor:'#22c55e', borderDash:[5,4],
+      borderWidth:1.5, pointRadius:0, fill:false
+    });
+    return ds;
+  };
+
+  const lineOpts = (min,max) => ({
+    ...BASE,
+    plugins:{...BASE.plugins,
+      legend:{display:true,labels:{color:'#5a6a8a',font:{size:9},boxWidth:10,padding:8}}},
+    scales:{...BASE.scales,y:{...BASE.scales.y,min,max}}
+  });
+
+  if (chartFlake) chartFlake.destroy();
+  chartFlake = upsertChart(null,'cFlake','line',l30d,mkLine(l30f,'#3b82f6','Flake %C',95),lineOpts(85,100));
+
+  if (chartFino) chartFino.destroy();
+  chartFino = upsertChart(null,'cFino','line',l30d,mkLine(l30fn,'#22c55e','Fino %C',95),lineOpts(85,100));
+
+  if (chartRec1) chartRec1.destroy();
+  chartRec1 = upsertChart(null,'cRec1','line',l30d,mkLine(l30r1,'#a78bfa','Rec. Met.(1) %',90),lineOpts(70,100));
+
+  if (chartRom) chartRom.destroy();
+  chartRom = upsertChart(null,'cRom','line',l30d,mkLine(l30rc,'#f59e0b','ROM %C',3),{
+    ...BASE,
+    plugins:{...BASE.plugins,
+      legend:{display:true,labels:{color:'#5a6a8a',font:{size:9},boxWidth:10,padding:8}}}
+  });
+
+  // ── Chart: Evolução mensal (barras) ──
+  const monthly = {};
+  rows.forEach(r => {
+    const mes = r[0]||'?';
+    if (!monthly[mes]) monthly[mes]={flake:[],meta:[]};
+    const f = parseFloat(r[COL.FLAKE]);
+    if (!isNaN(f)&&f>0) monthly[mes].flake.push(f);
+    monthly[mes].meta.push(parseFloat(r[COL.META_PROD])||95);
+  });
+  const mLabels = Object.keys(monthly).slice(-6);
+  const mFlake  = mLabels.map(m => avg(monthly[m].flake)||null);
+  const mMeta   = mLabels.map(m => avg(monthly[m].meta)||95);
+
+  if (chartMensal) chartMensal.destroy();
+  chartMensal = new Chart(document.getElementById('cMensal'), {
+    type:'bar',
+    data:{labels:mLabels.map(m=>'Mês '+m),
+      datasets:[
+        {label:'Média Flake %C',data:mFlake,
+          backgroundColor:'#1a4fd4cc',borderRadius:5,borderSkipped:false},
+        {label:'Meta',data:mMeta,
+          type:'line',borderColor:'#22c55e',borderDash:[5,4],
+          borderWidth:1.5,pointRadius:0,fill:false}
+      ]},
+    options:{...BASE,
+      plugins:{...BASE.plugins,
+        legend:{display:true,labels:{color:'#5a6a8a',font:{size:9},boxWidth:10,padding:8}}},
+      scales:{...BASE.scales,y:{...BASE.scales.y,min:85,max:100}}}
+  });
+}
+
+// ── Inicializa ──
+loadData();
+</script>
+</body>
+</html>
